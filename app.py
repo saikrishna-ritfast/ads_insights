@@ -10,6 +10,7 @@ from modules.campaign_insights import compute_campaign_lead_performance
 from modules.feature_prediction import compute_future_predictions
 
 
+
 uploaded_files = st.file_uploader(
     "Upload files", accept_multiple_files=True , type=["xlsx", "xls"],
 )
@@ -17,16 +18,18 @@ uploaded_files = st.file_uploader(
 saved_paths = []
 
 if uploaded_files:
+    os.makedirs("/tmp", exist_ok=True)
+
     for uploaded_file in uploaded_files:
+        save_path = f"/tmp/{uploaded_file.name}" 
 
-        save_path = f"files/{uploaded_file.name}"
-
-        # Write file to disk
+        # Write file to disk (temporary)
         with open(save_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
 
         saved_paths.append(save_path)
-        st.success(f"Saved: {save_path}")
+        st.success(f"Uploaded: {uploaded_file.name}")
+
 
 if saved_paths:
     file_path = st.selectbox(
@@ -34,21 +37,30 @@ if saved_paths:
         options=saved_paths,
         index=0 
     )
-    st.info(f"Using file: {file_path}")
 else:
     st.warning("Please upload at least one Excel file.")
     st.stop()
 
+
 @st.cache_data
-def load_data(path):
+def load_data_and_delete(path):
+    """Load Excel, then delete the file."""
     try:
-        df = pd.read_excel(path, engine="openpyxl")
-    except Exception:
         df = pd.read_excel(path)
+    except:
+        df = pd.read_excel(path, engine="openpyxl")
+
+    # DELETE FILE AFTER READING
+    try:
+        os.remove(path)
+    except:
+        pass
+
     return df
 
 try:
-    df = load_data(file_path)
+    df = load_data_and_delete(file_path)
+    st.success("File read successfully (and deleted).")
 except Exception as e:
     st.error(f"Error loading file: {e}")
     st.stop()
@@ -57,10 +69,6 @@ st.subheader("Raw Data Sample")
 st.dataframe(df.head(200))
 
 
-
-# -----------------------------
-# Data Cleaning & Validation
-# -----------------------------
 def clean_validate(df):
     df = df.copy()
 
@@ -106,10 +114,6 @@ def clean_validate(df):
 
 df_clean = clean_validate(df)
 
-
-# -----------------------------
-# Weekly Summary (Continue your logic below)
-# -----------------------------
 
 st.markdown("---")
 st.header("Monthly Spend")
@@ -202,38 +206,6 @@ else:
     st.dataframe(weekly_result["weekly_table"])
     st.write("Week-of-month table (week_of_month, spend):")
     st.dataframe(weekly_result["week_of_month_table"])
-
-# st.markdown("---")
-# st.header("Festival / Holiday Detection (Diagnostics)")
-
-# fest_result = None
-# try:
-#     # determine highest month timestamp from monthly_result if available, else compute fallback
-#     highest_month_timestamp = None
-#     if monthly_result and "monthly_table" in monthly_result and not monthly_result["monthly_table"].empty:
-#         highest_row = monthly_result["monthly_table"].loc[monthly_result["monthly_table"]["spend"].idxmax()]
-#         highest_month_timestamp = highest_row["month"]
-#     else:
-#         # fallback: compute month from parsed_date if possible
-#         if "parsed_date" in df_clean.columns and df_clean["parsed_date"].notna().any():
-#             tmp = df_clean.copy()
-#             tmp["month"] = tmp["parsed_date"].dt.to_period("M").dt.to_timestamp()
-#             if not tmp["month"].isna().all():
-#                 highest_row = tmp.groupby("month", as_index=False)["spend"].sum().sort_values("spend", ascending=False).head(1)
-#                 if not highest_row.empty:
-#                     highest_month_timestamp = highest_row.iloc[0]["month"]
-#     fest_result = compute_festival_insights(df_clean, highest_month_timestamp)
-# except Exception as e:
-#     st.error(f"Festival module raised exception: {e}")
-
-# if fest_result is None or ("festival_related" in fest_result and not isinstance(fest_result["festival_related"], bool) and "error" in fest_result):
-#     st.warning("Festival module did not return valid results.")
-#     st.write("Festival module output:", fest_result)
-# else:
-#     st.write(fest_result)
-#     st.markdown("**Festival Detection Explanation:**")
-#     st.write(fest_result.get("explanation_text", ""))
-
 
 st.markdown("---")
 st.header("Festival / Holiday Detection (Diagnostics)")
